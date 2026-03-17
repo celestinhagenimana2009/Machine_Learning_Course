@@ -1,0 +1,1826 @@
+---
+title: "ASSIGNMENT_SML"
+author: "Celestin HAGENIMANA"
+date: "2025-12-06"
+output:
+  word_document: default
+  pdf_document:
+    latex_engine: xelatex
+  html_document: default
+---
+
+
+
+
+
+
+
+
+
+
+QUESTION 1: Implementation of the nine wheels of the statistical machine learning. 
+
+
+
+Wheel 1:  Clear Problem Choice and Formulation
+
+
+Problem Title : Diabetes Disease Prediction
+
+
+In this study we will develop a model that predict the presence or the absence of the diabetes disease based on the various medical features which are described in the diabetes.csv data set from Kaggle website. The problem is about binary classification, with the response variable Outcome, which indicates the presence of the disease by 1 and absence of it by 0.
+
+
+
+Problem formulation: 
+
+In this binary classification task, we aim to predict the whether a patient has diabetes disease $$ Y \in \{0, 1\} $$ based on the vector of the features x containing medical or health-related information , such as glucose levels, age,BMI, insulin , etc. In this task we will use logistic regression and Random Forest models as they are appropriate for classification tasks, and then choose the best one based on their performance on data based on the analysis of the confusion matrix,  accuracy,  and ROC curve and AUC.
+
+
+
+
+
+
+Wheel 2: Data Collection and Exploration
+
+
+The diabetes.csv data set contains 786 samples and 9 features including our response ,Outcome. We will start by exploring data to have an overview of its structure, check the presence or absence of missing values, and visualize the distributions. In case we find the missing values in the data, we can apply imputation techniques, such as by median, mean, etc, which are appropriate for numeric features or drop them where necessary. We expect that some features like glucose and insulin to show significant implication to the Outcome variable, our response of having the diabetes disease or not.
+
+
+
+
+
+
+
+```{r, echo=FALSE}
+
+# Loading diabetes.csv data set and having an overview.
+
+library(tidyverse)
+
+
+df <- read.csv("diabetes.csv")
+
+#str(df)
+
+#View(df)
+
+#summary(df)
+
+# Checking for  for missing values
+
+sum(is.na(df))
+
+
+```
+
+
+
+
+
+
+```{r,echo=FALSE}
+
+
+# Selecting independent variavles for plotting
+
+variables_diabetes <- names(df)[-ncol(df)]
+
+
+# Displaying histograms for features 
+
+par(mfrow = c(3, 3))
+df %>%
+  gather(key = "feature", value = "value", -Outcome) %>%
+  ggplot(aes(x = value)) + 
+  geom_histogram(bins = 18) + 
+  facet_wrap(~feature, scales = "free_x")
+
+# Displaying box plots
+
+par(mfrow = c(3, 3))
+
+for (i in variables_diabetes) {
+    boxplot(df[[i]] ~ df$Outcome, main = paste(" Diabetes status by", i), col = "green", xlab = "Diabetes Outcome", ylab = i)
+}
+
+
+```
+
+
+Observations:
+
+There are no missing values in the data set and all features are numeric and not
+scaled the same. The following explains how the 8 independent variables(predictors) in the data set can indicate the sign of the diabetes disease. 
+
+
+(i) Pregnancies: The distribution shows skewed spread and most people have fewer pregnancies, in range (0-3), and we can observe some outliers with higher pregnancy counts. Based on the box plots, number of pregnancies do not vary much, and both groups seem to have similar medians. This means that the number of pregnancies is not strong predictor that one has diabetes disease or not.  
+
+
+
+(ii) Glucose: The distribution of glucose levels is a right-skewed distribution, having most values in range 50-150. A few high glucose levels are the outliers. The box plot shows a clear separation of the diabetic and non-diabetic persons according their respective medians, with diabetics having very high glucose levels. This is a valuable insight that the glucose level is strong predictor of the disease.
+
+
+(iii) Blood Pressure: The distribution of the blood pressure is fairy normal and most values are in range 70-80 mmHg. The distributions  for the diabetic and non-diabetic individuals shows overlapping as their corresponding median are relatively equal. So, it  might not be the most reliable indicator.
+
+
+
+
+(iv) Skin Thickness: Its distribution shows many zeros values, so it may be missing some data. The diabetics tend to have high skin Thickness measurements. Even though, there is some variations between the two groups, large number of zeros indicates issues with the data completeness.
+
+
+(v) Insulin: There are also many zeros in the insulin feature, however, the box plot shows the some difference between diabetics and non-diabetics, with diabetics tending to have higher insulin levels on average. This might lead to insulin being not a good predictor.
+
+
+
+(vi) BMI: Its distribution is right-skewed, nearly normal, with most individuals having BM around 30. This indicates the large number are overweight. Based on the box plot, the diabetics tend to be over weight on average.
+
+
+(vii) Diabetes Pedigree Function: This shows the distribution that is highly skewed, showing that much higher values of diabetes pedigree function are associated with the diabetics. Therefore, the higher family history of diabetes strongly correlates with being diabetic. This is important variable for distinguishing diabetic and non-diabetic individuals.
+
+
+
+(viii) Age: We can see that the diabetics tend to be older according to the box plots, but there is slight overlap between both groups. So age is the significant predictor. 
+
+
+By using histograms and box plots, we gain significant information about how the variables behaves towards indicating the presence or absence of the disease before training the model. This helps us to see patterns and outliers, so that, after training the model we can compare how well it performs with and without making changes to the features, and see if the patterns we observed earlier  contribute significantly to the model's  predictions.
+
+
+
+
+
+
+Heat map and Variance Inflation factor(VIF) to check for the correlation between features and multicollinearity.
+
+The variance inflation factor for the $$j^{th}$$ predictor is given by: 
+
+$$
+VIF_j = \frac{1}{1 - R_j^2}
+$$
+
+where $R_j^2$ is the R-squared value from the regression of the $j^{th}$ variable on all other predictors, and a VIF value below 5 shows that the corresponding feature doesn't exhibit  multicollinearity. High multicollinearity makes some features not significant , which can make them removed from the data to train.
+
+
+```{r, echo=FALSE}
+
+
+library(corrplot)
+cor_matrix <- cor(df[, -ncol(df)])
+corrplot(cor_matrix, method = "number", type = "upper")
+
+```
+
+ 
+
+Observation:
+
+From the above heatmap, we can see that pregnancies and age have a moderate positive correlation with each other(about 0.54), implying that the pregnancy tends to increase as age increases.
+
+
+
+```{r, echo=FALSE}
+
+library(car)
+
+
+model <- lm(Outcome ~ ., data = df)  
+
+vif_values <- vif(model)
+cat("VIF Values: \n")
+print(vif_values)
+
+```
+
+
+
+
+Observation:
+
+
+The VIF values confirm that there is very  low multicollinearity  among the variables, since all values are less than 5, and it is neglected.
+
+
+
+
+
+
+
+Wheel 3: Function Space and Model Specification
+
+
+We will apply logistic Regression and Random Forest to predict the presence of the diabetes as they are both suitable for binary classification tasks in Machine Learning.
+
+The logistic regression models the probability of the independent variable, Outcome in our case, being 1 as the logistic function of the predictors. It is formulated as: 
+
+
+
+
+$$
+P(Y = 1 \mid X) = \frac{1}{1 + e^{-(\beta_0 + \beta_1 X_1 + \cdots + \beta_8 X_8)}}
+$$
+
+
+
+
+Where: The matrix of features  $$ X = (X_1, X_2, X_3, ..., X_8)$$ and 
+
+
+
+$$\beta_1, \beta_2, \beta_3, \dots, \beta_8$$ are the coefficients. 
+
+
+
+$$ \beta_1, \beta_2, \dots, \beta_8 $$ are the coefficients of the features
+$$  X_1, X_2, \dots, X_8 $$ , which represent features like Glucose, BMI, Age, etc
+
+
+
+The Random Forest will be used as the ensemble method, i.e, combining multiple decision trees to predict the Outcome and aggregating their predictions, which enhances the accuracy and the stability. By using many trees, random forest is powerful at capturing non-linear relationships. 
+
+
+
+
+
+
+
+
+Wheel 4: Principle of Learning and Criteria
+
+
+Both Logistic Regression and Random Forest models use specific methodologies to
+optimize and make predictions, however, each has its own strengths and use cases.
+
+
+
+
+
+Loss Function for Logistic Regression:
+
+Logistic Regression model uses Maximum Likelihood Estimation (MLE) to estimate the coefficients that best describes the relationship between input features and the probability of an event occurring using a logistic function. The log-likelihood is used to assess how well the model fits the data, and is given by: 
+
+
+$$
+L(\beta) = \sum_{i=1}^{n} \left[ y_i \log(p_i) + (1 - y_i) \log(1 - p_i) \right]
+$$
+
+ Where: 
+ 
+ $$\ast y_{i}$$  is the actual outcome for the $$i^{th}$$ sample.
+ $$\ast p_{i}$$ is the predicted probability of the Outcome being 1$$ P(Y=1|X)$$, the indicator that one has diabetes disease. 
+ 
+ 
+ 
+ 
+Unlike Logistic Regression, which relies on single model, Random Forest builds multiple decision trees, each trained on a different bootstrap sample of the data. It selects subsets of features for each tree which helps to ensure that each tree is trained on different perspective of the data. This reduces overfitting and improves generalization, and hence the model makes its final prediction by majority voting across all trees.
+
+ 
+ 
+ 
+ 
+ 
+
+ 
+Training of Decision Trees:
+
+For every single  tree  $$ t $$, the prediction function is $$f_t(X)$$, where $$ X $$ is the feature vector. Each tree makes a prediction based on the input features:
+
+$$\hat{y_{t}} = f_t(X)$$
+
+Where:
+
+- $$ \hat{y}^t $$ is the predicted class by the $$ t $$decision tree.
+- $$ f_t(X) $$is the decision function of the $$t^{th} $$ tree.
+
+
+Risk minimization:
+
+For the classification task, the final prediction $$ \hat{y}_{RF} $$ is made by taking the mode (majority vote) of the predictions from all $$ T $$trees:
+
+$$\hat{y}_{RF} = \text{mode}(\hat{y}_1, \hat{y}_2, \dots, \hat{y}_T) $$
+
+Where:
+
+- $$ \hat{y}_t $$ is the predicted class for the $$ t_{th} $$ tree.
+- The mode function selects the most frequent class prediction across all trees.
+
+
+
+
+ 
+ 
+
+
+Wheel 5: Algorithmic and Computational Optimization
+
+
+
+Logistic Regression: To estimate the coefficients, we utilize techniques like Iteratively Reweighted LeastSquares or Gradient Descent.
+
+
+Random Forest: The number of trees used used is 500 and the other parameters like tree depth are optimized based on the performance.
+
+
+We start by splitting our data set int training  and testing data sets. In this task, the training set occupies 80 $\%$ and the test set occupies the rest. After that we train the the logistic regression model to predict the Outcome by estimating the probability of the Outcome being 1 and convert them into binary classes, 0 and 1. Moving on to the Random Forest model, we used 500 decision trees , with each trained on the random subset of the data, and the predictions from all trees are aggregated to get the final prediction.
+
+
+
+
+```{r, echo=FALSE}
+
+
+
+library(caret)
+
+# Creating the train and test sets
+
+set.seed(12345)
+trainIndex <- createDataPartition(df$Outcome, p = 0.8, list = FALSE)
+train_data <- df[trainIndex, ]
+test_data <- df[-trainIndex, ]
+
+train_data$Outcome <- factor(train_data$Outcome)
+test_data$Outcome <- factor(test_data$Outcome)
+
+
+```
+
+
+
+
+
+```{r, echo=FALSE}
+
+library(randomForest)
+
+
+
+# Training Random Forest model
+
+model_rf <- randomForest(Outcome ~ ., data = train_data, ntree = 500)
+pred_rf <- predict(model_rf, newdata = test_data)
+pred_rf <- factor(pred_rf, levels = levels(test_data$Outcome))
+
+
+# Training the logistic regression model 
+
+model_logreg <- glm(Outcome ~ ., data = train_data, family = "binomial")
+pred_logreg <- predict(model_logreg, newdata = test_data, type = "response")
+pred_logreg <- ifelse(pred_logreg > 0.5, 1, 0)
+
+
+
+
+# Displaying Confusion Matrix
+
+
+cat("Random Forest Confusion Matrix:\n")
+
+confusionMatrix(pred_rf, test_data$Outcome)
+
+
+cat("===========================================================\n")
+
+
+cat("Logistic Regression Confusion Matrix:\n")
+confusionMatrix(factor(pred_logreg), factor(test_data$Outcome))
+
+```
+
+
+
+
+
+
+
+
+
+Wheel 6: Regularization and Refinement
+
+
+
+
+
+For the logistic regression model, we apply Elastic Net Regularization because we want to balance the effects of LASSO (L1) and Ridge(L2) regularization techniques. While L1 deals with feature selection and L2 with shrinkage penalties, Net Regularization balances them by selecting the important features and shrinking the coefficients to prevent overfitting. The values 0.5 and 0.1 are the chosen Regularization mixing (alpha) and Regularization strength (lambda) parameters respectively.  
+
+
+
+The cost function for Logistic Regression with Elastic Net regularization is given by:
+
+$$
+J(\beta) = -\sum_{i=1}^{n} \left[y_i \log(p_i) + (1 - y_i) \log(1 - p_i)\right] + \lambda \left[\alpha \sum_{j=1}^{p} |\beta_j| + \frac{1}{2} (1 - \alpha) \sum_{j=1}^{p} \beta_j^2 \right]
+$$
+
+
+
+$\ast$ \( J(\beta) \): Regularized cost function
+$\ast$ \( y_i \) : Actual outcome for the \( i \)-th sample.
+$\ast$ \( p_i \): Predicted probability for the \( i \)-th sample
+$\ast$ \( \beta_j \) : coefficients of the features.
+$\ast$ \( \lambda \) : Regularization strength, a hyperparameter that controls the amount of regularization.
+$\ast$ \( \alpha \) is the mixing parameter between Lasso (\( \alpha = 1 \)) and Ridge (\( \alpha = 0 \)) regularization.
+$\ast$ \( p \) is the number of features.
+
+$\ast$ The L1 penalty \( \alpha \sum_{j=1}^{p} |\beta_j| \), which helps to removes irrelevant features
+$\ast$ The L2 penalty  \( \frac{1}{2} (1 - \alpha) \sum_{j=1}^{p} \beta_j^2 \) , which enhances less complex coefficients.
+
+
+
+
+
+
+In that way, the Random Forest model is fine-tuned by adjusting hyperparameters, specifically setting the number of features considered for splitting each node(mtry) to 3 and maximum number of nodes to 10. This is to help us get the best possible performance and prevents for overfitting and underfitting.
+
+
+
+
+
+
+```{r,echo=FALSE}
+
+library(glmnet)
+
+
+X_train <- as.matrix(train_data[, -ncol(train_data)])
+y_train <- train_data$Outcome 
+X_test <- as.matrix(test_data[, -ncol(test_data)])  
+y_test <- test_data$Outcome 
+
+
+# Training  the logistic regression model with Elastic Net regularization
+
+alpha_value <- 0.5  
+model_logreg_elasticnet <- glmnet(X_train, y_train, family = "binomial", alpha = alpha_value)
+
+# Using cross-validation to find the optimal lambda value
+
+cv_model_logreg_elasticnet <- cv.glmnet(X_train, y_train, family = "binomial", alpha = alpha_value)
+best_lambda <- cv_model_logreg_elasticnet$lambda.min
+model_logreg_elasticnet_final <- glmnet(X_train, y_train, family = "binomial", alpha = alpha_value, lambda = best_lambda)
+
+pred_logreg_elasticnet <- predict(model_logreg_elasticnet_final, newx = X_test, type = "response")
+
+pred_logreg_elasticnet_binary <- ifelse(pred_logreg_elasticnet > 0.5, 1, 0)
+
+
+
+
+
+# Training  Random forest model with hyperparameters
+
+model_rf <- randomForest(Outcome ~ ., data = train_data, ntree = 500, mtry = 3, maxnodes = 10)
+
+# Displaying Confusion matrix
+
+#cat("Logistic Regression: ")
+#confusionMatrix(factor(pred_logreg_elasticnet_binary), factor(y_test))
+
+
+#cat("========================================\n")
+#cat("Random Forest: ")
+
+#confusionMatrix(factor(pred_rf), factor(test_data$Outcome))
+
+
+
+
+
+
+
+```
+
+
+
+
+
+
+
+
+Wheel 7: Extrinsic Predictive Comparisons
+
+
+Here we will compare the performance of both models  based on the accuracy, confusion matrix, and Roc curve and AUC . 
+
+
+
+```{r, warning=FALSE, message=FALSE}
+
+library(pROC)
+
+# Finding accuracy for Random Forest model
+
+accuracy_rf <- mean(pred_rf == test_data$Outcome)
+
+
+# Finding accuracy Logistic Regression  model with elastic net regularization
+
+accuracy_logreg <- mean(pred_logreg_elasticnet_binary == y_test)
+
+
+
+# Displaying the accuracy values 
+
+cat("Accuracy for Random Forest:\n")
+print(accuracy_rf)
+
+cat("===================================================================================\n")
+
+cat("Accuracy for Logistic Regression :\n")
+print(accuracy_logreg)
+
+
+
+# ROC Curve and AUC analysis
+
+logreg_roc <- roc(y_test, pred_logreg_elasticnet)
+rf_roc <- roc(y_test, as.numeric(pred_rf))
+
+
+plot(logreg_roc, col = "blue", main = "ROC Curve Comparison", lwd = 2)
+plot(rf_roc, col = "red", add = TRUE, lwd = 2)
+
+
+legend("bottomright", legend = c(paste0("Logistic Regression AUC = ", round(auc(logreg_roc), 3)), paste0("Random Forest AUC = ", round(auc(rf_roc), 3))), col = c("blue", "red"), lwd = 2)
+
+
+
+
+cat("===================================================================================\n")
+
+cat("AUC for Logistic Regression:\n")
+auc(logreg_roc)
+
+
+cat("===================================================================================\n")
+
+cat("AUC for Random Forest:\n")
+print(auc(rf_roc))
+
+```
+
+Observation:
+
+While both logistic Regression and Random forest models have accuracy around 80 $\%$ , (80.4$\%$ for Random Forest and 78$\%$ for Logistic Regression), the ROC curve and AUC analysis indicates clearly both models are good at predicting correctly diabetes and non-diabetes individuals. Since the Logistic Regression has higher AUC value (0.84) than Random Forest(AUC = 0.80), we conclude that the best model for this binary classification task is Logistic Regression. 
+
+
+
+
+Wheel 8: Statistical Inference and Theoretical Justification
+
+
+At this step we check out the feature importance to understand which features
+contribute most to the prediction of diabetes disease. For example, a positive coefficient for Glucose would mean that higher glucose levels increase the probability of diabetes.
+
+
+
+```{r, echo=FALSE}
+
+# Logistic regression coefficients
+
+cat("Logistic regression coefficients:\n")
+summary(model_logreg)
+
+
+```
+
+Here we can see that the diabetes disease status is can be mostly indicated by Glucose levels, Body Mass Index (BMI), and DiabetesPedigreeFunction according to the above summary of regression coefficients.
+
+
+
+
+
+
+```{r, echo=FALSE}
+
+# Displaying Random forest feature importance
+
+cat("Feature importance on Random Forest Model:\n")
+
+importance(model_rf)
+pred_rf <- predict(model_rf, newdata = test_data)
+
+```
+
+
+
+Similarly, the Random forest reveals that the most diabetes disease is Glucose level.
+
+
+
+
+
+
+
+
+
+Wheel 9: Deployment and Practical Scalability
+
+
+
+For practical deployment, Logistic Regression is preferred model due to its higher AUC value, simplicity and interpretability. However, the Random Forest's computationally is more intensive, it provides higher accuracy and is robust to overfitting, making it suitable for real-world applications where accuracy is paramount.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+QUESTION 2: Binary classification using the k-Nearest Neighbors (kNN) algorithm
+on a subset of the MNIST digit dataset.
+
+
+
+
+
+1. Loading mnist dataset and printing the sample size n and dimensionality p of the feature space.
+
+
+
+```{r, echo=FALSE}
+
+library(dslabs)
+
+
+set.seed(19671210)
+mnist <- read_mnist()
+
+
+# Filtering digits 1 and 7 in the labels
+
+idx_train <- which(mnist$train$labels %in% c(1, 7))
+idx_test <- which(mnist$test$labels %in% c(1, 7))
+
+
+xtrain <- mnist$train$images[idx_train, ]
+ytrain <- as.factor(mnist$train$labels[idx_train])
+xtest <- mnist$test$images[idx_test, ]
+ytest <- as.factor(mnist$test$labels[idx_test])
+
+
+# Determining the sample size n and dimensionality p of the training set.
+
+n_train <- nrow(xtrain)
+p_train <- ncol(xtrain)
+
+
+cat("The sample size of the training set n = ", n_train, "\n" )
+cat("The dimensionality of feature space p = ", p_train, "\n")
+
+```
+
+
+
+
+
+2. Model training for two knn classifiers k = 1 (1NN) and k = 27 (27NN)
+
+
+
+```{r, echo=FALSE}
+
+library(class)
+
+# For k=1, 1NN classifier
+
+predict1 <- knn(train = xtrain, test = xtest, cl = ytrain, k = 1)
+
+# For k=27, 27 NN classifier
+
+predict27 <- knn(train = xtrain, test = xtest, cl = ytrain, k = 27)
+
+
+
+
+```
+
+
+
+
+3. Performance matrices for both 1NN and 27NN, test sets only.
+
+
+```{r, echo=FALSE}
+
+# Confusion Matrices
+
+confusionMatrix1 <- table(Predicted = predict1, Actual = ytest)
+confusionMatrix27 <- table(Predicted = predict27, Actual = ytest)
+
+cat("1NN Confusion matrix:\n")
+confusionMatrix1
+cat("===============================\n")
+
+cat("27NN Confusion matrix:\n")
+print(confusionMatrix27)
+
+
+
+
+```
+
+
+
+
+```{r, echo=FALSE}
+
+# Accuracy
+
+accuracy1  <- sum(diag(confusionMatrix1)) / sum(confusionMatrix1)
+accuracy27 <- sum(diag(confusionMatrix27)) / sum(confusionMatrix27)
+
+
+
+cat("1NN accuracy:\n")
+print(accuracy1)
+cat("===============================\n")
+
+cat("27NN accuracy:\n")
+print(accuracy27)
+
+
+```
+
+
+Discussion :In both cases, there are false positives and  no false negatives found. 1NN model makes fewer mistakes, i.e it predicts 16 false negatives,  a small number compared to that from 27NN (33 false positives). It looks that 1NN performs better as its accuracy 99.26 $\%$ is higher than that of 27NN(98.48 $\%$), but more likely to incur in overfitting.
+
+
+
+
+
+4. ROC Curve Analysis
+
+
+
+
+
+
+```{r, warning=FALSE, message=FALSE}
+
+library(pROC)
+
+
+# This is a matrix of probabilities for prediction for k = 1
+
+probability1  <- attr(knn(train=xtrain, test=xtest, cl=ytrain, k=1, prob=TRUE), "prob")
+probability1  <- ifelse(predict1 == "1", probability1, 1-probability1)
+roc1 <- roc(response = ytest, predictor = probability1, levels=c("7","1"))
+auc1 <- auc(roc1)
+
+
+# This is a matrix of probabilities for prediction for k =27
+
+probability27 <- attr(knn(train=xtrain, test=xtest, cl=ytrain, k=27, prob=TRUE), "prob")
+probability27 <- ifelse(predict27 == "1", probability27, 1-probability27)
+roc27 <- roc(response = ytest, predictor = probability27, levels=c("7","1"))
+auc27 <- auc(roc27)
+
+# Print the AUCS 
+
+cat("For 1NN:\n")
+print(auc1)
+cat("===============================\n")
+
+cat("For 27NN:\n")
+print(auc27)
+
+
+```
+
+
+
+Plotting ROC curves
+
+
+```{r, echo=FALSE}
+
+
+plot(roc1, legacy.axes = TRUE, main = "ROC Curves: 1NN vs 27NN", col = "blue", lwd = 2)
+
+plot(roc27, add = TRUE, col = "green", lwd = 2)
+
+legend("bottomright", legend = c(paste0("1-NN AUC = ", round(auc1, 3)), paste0("27-NN AUC = ", round(auc27, 3))), col = c("blue", "green"), lwd = 2)
+
+
+
+```
+
+Interpretation: 
+
+Both 1NN and 27NN models perform well, but 27NN model performs better as its AUC is higher (0.997) compared to that of 1NN (0.992), implying that it balances sensitivity and specificity more effectively. Therefore, 27NN is the best model. Moreover, this implies that one nearest neighbor  is insufficient and the model is more likely to be sensitive to the noise in case of high dimensional-datasets.
+
+
+
+5.Error Visualization
+
+
+```{r, echo=FALSE}
+
+# Checking for false negatives
+
+fn_index <- which(ytest == "1" & predict1 == "7")[1] 
+fp_index <- which(ytest == "7" & predict1 == "1")[1] 
+
+# Checking for false negatives
+
+if (length(fn_index) == 0) {
+  print("There are no false negatives found")
+} else {
+  
+  img <- matrix(xtest[fn_index, ], nrow = 28, byrow = TRUE) 
+  image(1:28, 1:28, img, col = gray((0:255)/255), axes = FALSE) 
+  title("False Negative : actual 1 predicted as 7 ") 
+}
+
+# Checking for false positives
+
+if (length(fp_index) == 0) {
+  print("There are no false positives found")
+} else {
+  
+  img_fp <- matrix(xtest[fp_index, ], nrow = 28, byrow = TRUE)
+  image(1:28, 1:28, img_fp, col = gray((0:255)/255), axes = FALSE) 
+  title("False Positive : actual 7 predicted as 1")
+}
+
+
+```
+
+Interpretation: The false positive image corresponds to bad hand written of number “7”. It is 7 predicted as 1. This is because it doesn't have top horizontal stroke and has very short middle stroke, resulting into a shape that looks like the vertical stroke of 1.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+QUESTION 3: Discovering the concept of ultra high dimensionality data.
+
+
+
+(i) SPAM CLASSIFICATION DATASET
+
+1.Loading data set and opening it.
+
+```{r, echo=FALSE}
+
+spam <- read.csv("spam-classification-1.csv")
+
+cat("Number of missing values:", sum(is.na(spam)))
+
+#print(head(spam))
+
+
+
+
+```
+
+
+
+
+
+
+2. Providing a succinct description of the dimensionality of the data, sample size and homo-
+geneity, featuring both type-homogeneity and scale homogeneity.
+
+
+```{r, echo=FALSE}
+
+#cat("Summary:\n")
+#summary(spam)
+
+#cat("=================================================================================================\n")
+#cat("Structure:\n")
+#str(spam)
+
+n_rows <- nrow(spam)
+n_columns <- ncol(spam) 
+
+cat("Number of rows n:", n_rows, "\n")
+cat("Number of columns p :", n_columns, "\n")
+
+
+```
+
+
+
+Homogeneity interpretation: 
+
+According to the data structure, all features are numeric and they are not on the same scale, implying that they may require standardization or normalization for some models to enable easy computations.
+
+
+
+
+
+
+3. Commenting on the quintessentially important index κ = n/p.
+
+
+```{r, echo=FALSE}
+
+k_spam <- n_rows / n_columns
+
+print(k_spam)
+
+```
+
+
+Interpretation:
+
+The ratio of n to p is greater than 1. That is, the number of samples is greater that of features. It means that this dataset is low dimensional which enhances the chance of not incurring in the overfitting for the training model.
+
+
+
+
+
+
+
+4. Generating the basic graphical summaries (plots) of 9 of the variables in the data.
+
+
+```{r, echo=FALSE}
+
+
+set.seed(123456789)
+
+#  Choosing 9 variables for plotting.
+
+variables_spam <- sample(names(spam), 9)
+
+# Plotting histogram
+
+par(mfrow=c(3,3)) 
+for(i in variables_spam) {
+    hist(spam[[i]], main=paste("Histogram of", i), col="blue", xlab = i)
+}
+
+# Displaying box plots
+
+par(mfrow=c(3,3))
+for(i in variables_spam) {
+    boxplot(spam[[i]], main=paste("Boxplot of", i), col="green")
+}
+
+```
+
+Interpretation: 
+
+The histograms show that the distributions for the variables are highly skewed, with most being concentrated around zero. 
+
+Additionally, the boxplots show outliers for most of the variables, indicating significant variations in the data.
+
+
+
+
+
+
+
+5. Discussing correlations and multicollinearity.
+
+
+```{r,echo=FALSE}
+
+# Check correlations for the spam dataset
+
+correlation_variables_spam <- cor(spam[, variables_spam])
+
+library(corrplot)
+
+corrplot(correlation_variables_spam, type = "upper", method = "color")
+
+
+
+# Calculating  VIF for the chosen variables
+
+model_spam <- lm(as.formula(paste(variables_spam[1], "~", paste(variables_spam[-1], collapse = "+"))), data = spam)
+
+vif_results <- vif(model_spam)
+cat("VIF Values:\n")
+print(vif_results)
+
+```
+
+
+Interpretation: 
+
+Most of the features are not highly correlated, however, the features like num1999 and original appear to correlate, meaning one increase or decrease with each other. There is no multicollinearity among the variables as their Variance Inflation Factor(VIF) Values are less than 5.  
+
+
+
+
+
+
+
+
+
+
+(ii) LEUKEMIA DATASET
+
+1.Loading data set and opening it.
+
+```{r, echo=FALSE}
+
+leukemia <- read.csv("leukemia-data-1.csv")
+
+#cat("Number of missing values:", sum(is.na(leukemia)))
+
+#print(head(leukemia))
+
+
+
+
+```
+2. Providing a succinct description of the dimensionality of the data, sample size and homo-
+geneity, featuring both type-homogeneity and scale homogeneity.
+
+
+```{r, echo=FALSE}
+
+#cat("Summary:\n")
+#summary(leukemia)
+
+#cat("=================================================================================================\n")
+#cat("Structure:\n")
+#str(leukemia)
+
+n_rows <- nrow(leukemia)
+n_columns <- ncol(leukemia) 
+
+cat("Number of rows n:", n_rows, "\n")
+cat("Number of columns p :", n_columns, "\n")
+
+
+```
+
+
+
+Homogeneity: 
+
+
+All the features are numerical and not on the same scale.
+
+
+
+
+3. Commenting on the quintessentially important index κ := n/p.
+
+
+```{r, echo=FALSE}
+
+k_leukemia <- n_rows / n_columns
+
+print(k_leukemia)
+
+```
+
+
+
+
+Interpretation: As the ratio k_leukemia is less than 1 , this means that leukemia data set is high-dimensional, and it may require dimension reduction techniques such as Principal Compoent Analysis (PCA), and so forth, to manage such high dimensionality of features.
+
+
+
+4. Generating the basic graphical summaries (plots) of 9 of the variables in the data.
+
+
+```{r, echo=FALSE}
+
+set.seed(123456789)
+
+#  Choosing 9 variables for plotting.
+
+variables_leukemia <- sample(names(leukemia), 9)
+
+# Plotting histogram
+
+par(mfrow=c(3,3)) 
+for(i in variables_leukemia) {
+    hist(leukemia[[i]], main=paste("Histogram of", i), col="blue", xlab = i)
+}
+
+# Displaying box plots
+
+par(mfrow=c(3,3))
+for(i in variables_leukemia) {
+    boxplot(leukemia[[i]], main=paste("Boxplot of", i), col="green")
+}
+
+```
+
+
+
+Interpretation:
+
+Most of the features show relatively uniform or slightly skewed distributions and  are clustered around the median, however,  some features like x.3116 and x.1035 show high degree of outlier intensity.
+
+
+
+
+5. Discussing correlations and multicollinearity.
+
+
+```{r, echo=FALSE}
+
+# Check correlations for the spam dataset
+
+correlation_variables_leukemia <- cor(leukemia[, variables_leukemia])
+
+library(corrplot)
+
+corrplot(correlation_variables_leukemia, type = "upper", method = "color")
+
+
+
+# Calculating  VIF for the chosen variables
+
+model_leukemia <- lm(as.formula(paste(variables_leukemia[1], "~", paste(variables_leukemia[-1], collapse = "+"))), data = leukemia)
+
+vif_results <- vif(model_leukemia)
+cat("VIF Values:\n")
+print(vif_results)
+
+
+
+
+```
+
+
+
+
+Interpretation: 
+
+The features like x.3050 and x.3116 reveals moderate postive correlation , as their correlation is around 0.6, however, the other variables do not seem to correlate much.There is no multicollinearity in the variables.
+
+
+
+
+
+
+
+
+(iii) PROSTATE CANCER DATASET
+
+1.Loading data set and opening it.
+
+```{r, echo=FALSE}
+
+prostate <- read.csv("prostate-cancer-1.csv")
+
+cat("Number of missing values:", sum(is.na(prostate)))
+
+print(head(prostate))
+
+
+
+
+```
+ 
+2. Providing a succinct description of the dimensionality of the data, sample size and homo-
+geneity, featuring both type-homogeneity and scale homogeneity.
+
+
+```{r, echo=FALSE}
+
+#cat("Summary:\n")
+#summary(prostate)
+
+#cat("=================================================================================================\n")
+#cat("Structure:\n")
+#str(prostate)
+
+n_rows <- nrow(prostate)
+n_columns <- ncol(prostate) 
+
+cat("Number of rows n:", n_rows, "\n")
+cat("Number of columns p :", n_columns, "\n")
+
+
+```
+
+
+
+Homogeneity: 
+
+All features are numeric but not at the same scale.
+
+
+
+
+
+
+3. Commenting on the quintessentially important index κ := n/p.
+
+
+```{r, echo=FALSE}
+
+k_prostate <- n_rows / n_columns
+
+print(k_prostate)
+
+```
+
+
+
+
+Interpretation: 
+ 
+The ratio k_prostate is less than one, the implication that the dataset is high-dimensional.
+
+
+
+4. Generating the basic graphical summaries (plots) of 9 of the variables in the data.
+
+
+```{r, echo=FALSE}
+
+set.seed(123456789)
+
+#  Choosing 9 variables for plotting.
+
+variables_prostate <- sample(names(prostate), 9)
+
+# Plotting histogram
+
+par(mfrow=c(3,3)) 
+for(i in variables_prostate) {
+    hist(prostate[[i]], main=paste("Histogram of", i), col="blue", xlab = i)
+}
+
+# Displaying box plots
+
+par(mfrow=c(3,3))
+for(i in variables_prostate) {
+    boxplot(prostate[[i]], main=paste("Boxplot of", i), col="green")
+}
+
+```
+
+
+
+Interpretation:
+
+
+Most features looks uniform distributed with small variations and are concentrated around -0.35, however, some features like X213009-s-at and X208706-s-at are right skewed. 
+
+Additionally,  X213009-s-at and  X208706_s_at contain outliers suggesting some values fall outside the range of data.
+
+
+5. Discussing correlations and multicollinearity.
+
+
+```{r, echo=FALSE}
+
+# Check correlations for the spam dataset
+
+correlation_variables_prostate <- cor(prostate[, variables_prostate])
+
+library(corrplot)
+
+corrplot(correlation_variables_prostate, type = "upper", method = "color")
+
+
+
+
+# Calculating  VIF for the chosen variables
+
+model_prostate <- lm(as.formula(paste(variables_prostate[1], "~", paste(variables_prostate[-1], collapse = "+"))), data = prostate)
+
+vif_results <- vif(model_prostate)
+
+cat("VIF Values:\n")
+
+print(vif_results)
+
+
+```
+
+
+
+Interpretation: 
+
+According to the heatmap, many variables are higly negatively and positively correlated and have very high VIF values (example X208243-s-at), indicating high level of multicollinearity (VIF greater than 5) in the data set. That is , most variables convey redudant information. This is the indicator of unstability in the data set. In fact, techniques such as regularization would be required to reduce the influence of highly correlated variables unless they are removed.
+
+
+
+
+
+
+(iv) COLON CANCER DATASET
+
+1.Loading data set and opening it.
+
+```{r, echo=FALSE}
+
+colon <- read.csv("colon-cancer-1.csv")
+
+cat("Number of missing values:", sum(is.na(colon)))
+
+print(head(colon))
+
+
+
+
+```
+ 
+2. Providing a succinct description of the dimensionality of the data, sample size and homo-
+geneity, featuring both type-homogeneity and scale homogeneity.
+
+
+```{r, echo=FALSE}
+
+#cat("Summary:\n")
+#summary(colon)
+
+#cat("=================================================================================================\n")
+#cat("Structure:\n")
+#str(colon)
+
+n_rows <- nrow(colon)
+n_columns <- ncol(colon) 
+
+cat("Number of rows n:", n_rows, "\n")
+cat("Number of columns p :", n_columns, "\n")
+
+
+```
+
+
+
+Comment:
+
+All features are numeric and not on the same scale.
+
+
+
+3. Commenting on the quintessentially important index κ := n/p.
+
+
+```{r, echo=FALSE}
+
+k_colon <- n_rows / n_columns
+
+print(k_colon)
+
+```
+ 
+ 
+ Interpretation:
+ 
+ k_colon is less than 1, indcating the high-dimensionality of the colon cancer dat set.
+ 
+ 
+ 
+ 
+ 
+4. Generating the basic graphical summaries (plots) of 9 of the variables in the data.
+
+
+```{r, echo=FALSE}
+
+
+set.seed(123456789)
+#  Choosing 9 variables for plotting.
+
+variables_colon <- sample(names(colon), 9)
+
+# Plotting histogram
+
+par(mfrow=c(3,3)) 
+for(i in variables_colon) {
+    hist(colon[[i]], main=paste("Histogram of", i), col="blue", xlab = i)
+}
+
+# Displaying box plots
+
+par(mfrow=c(3,3))
+for(i in variables_colon) {
+    boxplot(colon[[i]], main=paste("Boxplot of", i), col="green")
+}
+
+```
+
+
+
+
+Interpretation: 
+
+
+The distributions seem to be uniform or relatively normal for most features. 
+The features seem to have relatively few outliers, indicating that the data are mostly clustered around zero.
+
+
+
+
+5. Discussing correlations and multicollinearity.
+
+
+```{r, echo=FALSE}
+
+# Check correlations for the spam dataset
+
+correlation_variables_colon <- cor(colon[, variables_colon])
+
+library(corrplot)
+
+corrplot(correlation_variables_colon, type = "upper", method = "color")
+
+
+# Calculating  VIF for the chosen variables
+
+model_colon <- lm(as.formula(paste(variables_colon[1], "~", paste(variables_colon[-1], collapse = "+"))), data = colon)
+
+vif_results <- vif(model_colon)
+cat("VIF Values:\n")
+print(vif_results)
+
+```
+
+
+Interpretation: 
+
+
+Most of the variables seems to have relatively high positive and negative correlations, and some of them exhibit week multicollinearity(This kind of multicollinearity is not bad and is neglected) , example X15 and X 1089.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(v) DNA DATASET
+
+1.Loading data set and opening it.
+
+```{r, echo=FALSE}
+
+library(mlbench)
+
+data(DNA)
+
+dna <- DNA
+
+#cat("Number of missing values:", sum(is.na(dna)))
+
+#print(head(dna))
+
+
+
+
+```
+ 
+2. Providing a succinct description of the dimensionality of the data, sample size and homo-
+geneity, featuring both type-homogeneity and scale homogeneity.
+
+
+```{r, echo=FALSE}
+
+#cat("Summary:\n")
+#summary(dna)
+
+#cat("=================================================================================================\n")
+#cat("Structure:\n")
+#str(dna)
+
+n_rows <- nrow(dna)
+n_columns <- ncol(dna) 
+
+cat("Number of rows n:", n_rows, "\n")
+cat("Number of columns p :", n_columns, "\n")
+
+
+```
+
+
+
+Interpretation: 
+
+
+The data set is consisted of  multiple binary categorical variables, each with two levels "0" and "1", and in fact, these binary binary outcomes, are used for classification tasks.
+
+
+
+
+
+
+
+
+3. Commenting on the quintessentially important index κ := n/p.
+
+```{r, echo=FALSE}
+unique(dna$Class)
+```
+
+```{r, echo=FALSE}
+
+k_dna <- n_rows / n_columns
+
+print(k_dna)
+
+```
+ 
+ 
+ 
+ 
+ 
+Interpretation:
+ 
+ 
+The value k = 17.6 indicates that the data set is not high-dimensional as it is greater than 1. 
+
+ 
+ 
+ 
+ 
+4. Generating the basic graphical summaries (plots) of 9 of the variables in the data.
+
+
+```{r, echo=FALSE}
+
+
+set.seed(123456789)
+
+#  Choosing 9 variables for plotting.
+
+variables_dna <- sample(names(dna)[sapply(dna, is.factor)], 9)
+
+# Plotting barplots
+
+par(mfrow=c(3,3))
+for(i in variables_dna) {
+    barplot(table(dna[[i]]), main=paste("Bar plot of ", i), col="blue", xlab=i, ylab="Frequency")
+}
+
+# Displaying box plots
+
+par(mfrow=c(3,3))
+for(i in variables_dna) {
+    boxplot(dna[[i]] ~ dna$Class, main=paste("DNA Class by", i), col="green", xlab="Dna Class", ylab=i)
+}
+
+
+```
+
+
+
+
+Interpretation: 
+
+According to the bar plots, most variables have relatively balanced distribution between o and 1, eg : V116, V66, etc. But imbalanced observations is observed in some variables like V44.
+
+
+From the box plots, we can see that some variables are non-informative predictors such as V16, etc.And in fact,  these variables do not provide useful information for distinguishing between DNA classes.
+
+
+
+
+
+
+
+
+
+5. Discussing correlations and multicollinearity.
+
+
+
+
+```{r, echo=FALSE}
+
+
+numeric_variables_dna <- as.data.frame(lapply(dna[, variables_dna], as.numeric))
+
+correlation_variables_dna <- cor(numeric_variables_dna)
+
+library(corrplot)
+
+corrplot(correlation_variables_dna, type = "upper", method = "color")
+
+
+```
+
+
+
+
+Interpretation: 
+
+There is no significant  correlation the among independent variables.
+
+
+
+
+
+
+
+BREASTCANCER DATASET
+
+1.Loading data set and opening it.
+
+```{r, echo=FALSE}
+
+library(mlbench)
+
+
+data("BreastCancer")
+
+breastcancer_raw <- BreastCancer
+
+cat("Number of missing values:", sum(is.na(breastcancer_raw)))
+
+
+breastcancer <- na.omit(breastcancer_raw)
+
+#print(head(breastcancer))
+
+cat("Number of missing values:", sum(is.na(breastcancer)))
+
+
+
+
+
+
+```
+ 
+2. Providing a succinct description of the dimensionality of the data, sample size and homogeneity, featuring both type-homogeneity and scale homogeneity.
+
+
+```{r, echo=FALSE}
+
+#cat("Summary:\n")
+#summary(breastcancer)
+
+#cat("=================================================================================================\n")
+#cat("Structure:\n")
+#str(breastcancer)
+
+n_rows <- nrow(breastcancer)
+n_columns <- ncol(breastcancer) 
+
+cat("Number of rows n:", n_rows, "\n")
+cat("Number of columns p :", n_columns, "\n")
+
+
+```
+
+
+
+Interpretation: 
+
+
+The variables are categorical and not on the same scale, some with 10 factor levels and 9 for others. The target variable is Class with two categories, namely, benign and malignant.
+
+
+
+
+
+
+3. Commenting on the quintessentially important index κ := n/p.
+
+
+```{r, echo=FALSE}
+
+k_breastcancer <- n_rows / n_columns
+
+print(k_breastcancer)
+
+```
+
+
+
+
+The k ratio is 62.09, implying that the data set is low-dimensional for it is greater than one. 
+
+
+
+ 
+4. Generating the basic graphical summaries (plots) of 9 of the variables in the data.
+
+
+
+```{r, echo=FALSE}
+
+set.seed(123456789)
+
+#  Choosing 9 variables for plotting and removing first and last selected columns
+
+variables_breastcancer <- sample(names(breastcancer)[-c(1, n_columns)], 9)
+
+
+# Plotting barplots
+
+par(mfrow=c(3,3))
+
+for(i in variables_breastcancer) {
+    barplot(table(breastcancer[[i]]),  main=paste("Bar plot of", i), col="blue", xlab=i, ylab="Frequency")
+}
+
+
+# Displaying boxplots
+
+par(mfrow=c(3,3))
+
+for(i in variables_breastcancer) {
+    boxplot(breastcancer[[i]] ~ breastcancer$Class, main=paste("BreastCancer Class by", i), col="green", xlab="BreastCancer Class", ylab=i)
+}
+
+
+
+```
+
+
+Interpretation:
+
+Most features have distribution that is concentrated around particular low values, like 1-3.
+
+Both classes, Benign and Malignant,  are mostly separated across several features(eg: Normal.nuclei.Malignant) and Malignant tend to have higher values on these features.
+
+However, features like Bl.cromatin shows  overlap between classes, indicating that it might not be useful for distinguishing the classes.
+
+
+
+
+5. Discussing correlations and multicollinearity.
+
+
+
+```{r, echo=FALSE}
+
+numeric_variables_breastcancer <- as.data.frame(lapply(breastcancer[, variables_breastcancer], as.numeric))
+
+correlation_variables_breastcancer <- cor(numeric_variables_breastcancer)
+
+library(corrplot)
+
+corrplot(correlation_variables_breastcancer, type = "upper", method = "color")
+
+
+```
+
+
+
+
+
+Interpretation:
+
+
+There is a lot of multicollinearity associated with this Breast Cancer data set, the high degree of redudancy, making many variables not significant.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

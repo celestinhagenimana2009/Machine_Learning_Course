@@ -1,0 +1,805 @@
+---
+title: "ASSIGNMENT_SML"
+author: "Celestin HAGENIMANA"
+date: "2025-12-06"
+output:
+  pdf_document:
+    latex_engine: xelatex
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+
+
+
+
+
+
+```{r, warning=FALSE, message=FALSE, echo=FALSE}
+library(class)  
+library(rpart)        
+library(rpart.plot)  
+library(ROCR)         
+library(corrplot)
+```
+
+
+
+# Question 1: Overview of the prostate-cancer-1.csv data set
+
+```{r, echo=FALSE}
+
+
+# Loading the prostate-cancer-1.csv data set
+
+prostate <- read.csv("prostate-cancer-1.csv")
+prostate$Y <- as.factor(prostate$Y)
+
+cat("Number of samples =  ", nrow(prostate), "\n")
+cat("Number of predictors =", ncol(prostate)-1 )
+
+```
+
+
+The data set is high dimensional because it has a large number of predictors (number of predictor = 500) compared to the dimension of sample (sample size = 79).
+This may cause models to find it difficult to learn such kind of data, meaning that the models to use should be  efficient to handle such high-dimensional data.
+
+
+
+
+# Question 2: Statistical characteristics of the input data space
+
+```{r, echo=FALSE}
+
+
+#str(prostate)
+
+
+
+```
+
+
+
+
+
+The response variable in this classification problem is represented by Y, which is a categorical with two levels "0" and "1", and the predictor variables are numeric and continuous data which represent the gene expression levels.
+
+
+
+
+# Question 3: The distribution plot of the response Y
+
+```{r, echo=FALSE}
+
+table(prostate$Y) 
+barplot(table(prostate$Y), main="Distribution of Response Variable Y", col = "lightgreen")
+
+```
+
+
+
+The distribution of the response variable is slightly imbalanced, with just five samples separating it. In fact, the cancerous sample is slightly higher than non-cancerous one since there are 37 non-cancerous cases (indicated by 0) and 42 cancerous cases (indicated by 1). This slight imbalance is an advantage for training models since it lowers the possibility of bias towards the majority class , and it should be monitored during evaluation to ensure that the  classifier does not favor this majority class.
+
+
+
+
+# Question 4:  Identifying the 9 most powerful predictor variables with respect to the response according the Kuskarl-Wallis test statistic.
+
+```{r, echo=FALSE}
+
+# This is to extract the features excluding the response Y
+
+X <- prostate[, -1]
+
+# Computing Kuskarl-Wallis test statistic
+
+kw_test <- apply(X, 2, function(x) kruskal.test(x ~ prostate$Y)$statistic)
+
+
+top_9 <- names(sort(kw_test, decreasing = TRUE)[1:9])
+
+cat("The most predictor variables according to Kuskarl-Wallis test statistic are:\n ")
+print(top_9)
+
+
+
+
+
+```
+
+
+
+
+
+
+According to the Kruskal-Wallis test, the above  predictors are the most 9 powerful predictors  in distinguishing between cancerous and non-cancerous samples, which means that they show clear difference in distributions between the two groups. In fact, these are the  most informative features for building classification models.
+
+
+
+# Question 5: A type=’h’ plot with the Kruskal-Wallis test statistic as the y-axis and the variable name as the x-axis
+
+```{r, echo=FALSE}
+
+kw_test_sorted <- sort(kw_test, decreasing = TRUE)
+
+plot(kw_test_sorted, 
+     type = "h", 
+     lwd = 2, 
+     col = "lightgreen", 
+     xaxt = "n", 
+     xlab = "Kruskal-Wallis Test Statistic", 
+     ylab = "Predictor Variables", 
+     main = "Kruskal-Wallis Test Statistic for all Predictors ")
+
+axis(1, at = 1:length(kw_test_sorted), labels = names(kw_test_sorted), las = 2)
+
+```
+
+
+
+
+The above Kruskal-Wallis test statistic plot shows the predictors which can  distinguish between cancerous and non-cancerous samples. While the higher-values predictors, such as X217844_at, are more helpful for model construction, the lower-value ones contribute less information, and this may make cause them to be disregarded during feature selection. 
+
+
+
+
+# Question 6: The comparative boxplots of the 9 powerful variables with respect to the  response
+
+
+
+
+
+```{r , echo=FALSE}
+
+
+# This is to adjust the plot size for better visualization
+
+par(mfrow = c(3, 3), mar = c(5, 5, 2, 1)) 
+
+# Displaying the boxplots
+
+for (predictor in top_9) {
+  boxplot(prostate[[predictor]] ~ prostate$Y, 
+          main = predictor, 
+          xlab = "Response Y", 
+          ylab = predictor, 
+          col = c("lightgreen", "lightcoral"))
+}
+
+```
+
+
+
+
+
+Most of the  predictors (examples: X217844_at, X201290_at, X215333_x_at) show clear separation between cancerous and non-cancerous groups, which is the indicator of the powerful predictor. However, Some predictors also have outliers. This presence of outliers suggests that there are extreme gene expression levels in certain samples.
+
+
+
+
+# Question 7: Building the classification tree with cp=0.01
+
+
+```{r fig.height=4, fig.width=8, echo=FALSE}
+
+tree_model <- rpart(Y ~ ., data = prostate, control = rpart.control(cp = 0.01), method = "class")
+rpart.plot(tree_model, type = 4,extra = 101, fallen.leaves = FALSE,   main = "Classification Tree with cp=0.01")
+
+```
+
+
+The classification tree has 4 terminal nodes.
+
+ Region 2:
+ 
+$$
+X_{201290\_at} \geq 1.1 \text{ and } X_{214008\_at} < -0.29 \quad (\text{shows non-cancerous sample})
+$$
+
+
+ Region 4:
+$$
+X_{201290\_at} < 1.1 \text{ and } X_{209048\_s\_at} < -0.063 \quad (\text{shows cancerous}).
+$$
+
+The variable  X201290_at at the root indicates its important power in distinguishing between the classes, as shown by Kruskal-Wallis test statistic.
+
+
+
+
+
+
+
+# Question 8: The comparative boxplots of the 9 weakest variables with respect to the response. 
+
+
+```{r fig.height=6, echo=FALSE}
+
+
+weakest_9_predictors <- names(sort(kw_test, decreasing = FALSE)[1:9])
+
+par(mfrow = c(3, 3), mar = c(5, 5, 2, 1)) 
+
+
+# Displaying the boxplots
+
+for (predictor in weakest_9_predictors) {
+  boxplot(prostate[[predictor]] ~ prostate$Y, 
+          main = predictor, 
+          xlab = "Response Y)", 
+          ylab = predictor, 
+          col = c("lightgreen", "lightcoral"))
+}
+
+```
+
+
+
+
+Most of these predictors, show only small difference between the two groups , including X221580_s_at, X204905_s_at, and X204058_s_at. This suggests that these factors are week for differentiating between samples that are cancerous or not. Few predictors, such as X204058_s_at and X208838_at, show some outliers, but they don't seem to have a big impact on the distribution as a whole, which emphasizes their poor capacity in  distinguishing between the classes.
+
+
+
+# Question 9: Correlation plot of the predictor variables
+
+```{r, echo=FALSE}
+
+# This is to compute the correlation matrix 
+corr_matrix <- cor(prostate[, -1])
+
+# Displaying the correlation plot
+
+corrplot(corr_matrix, method = "color", 
+         order = "hclust", col = colorRampPalette(c("blue", "white", "black"))(200), 
+         tl.cex = 0.8, cl.cex = 0.8, main = "Correlation Plot of Predictor Variables")
+
+```
+
+
+
+We can see high correlations (around +1 and -1) between the predictor variables in the plot, implying that there is  a strong linear relationship between large number of variables. The strong correlated variables may carry redundant information and cause multicollinearity which might create issues in the models, and make it challenging to evaluate each predictor's unique impact on the response variable.
+
+Additionally, the map also appears to show highly correlated variable patterns within each cluster, suggesting that a lot of genes in the data may exhibit similar patterns of expression. These groupings might have comparable expression patterns in both cancerous and non-cancerous samples. Moreover, a significant degree of noise is indicated by the red region in the top and left portions of the map, indicating that some variables do not have a strong correlation with others, and these are less helpful variables which could be disregarded.
+
+
+
+# Question 10: Computing the eigen-decomposition of the correlation matrix
+
+
+```{r, echo=FALSE}
+
+eigen_decomp <- eigen(corr_matrix)
+
+eigenvalues <- eigen_decomp$values
+
+
+lambda_max <- max(eigenvalues)
+lambda_min <- min(eigenvalues)
+ratio_lambda <- lambda_max / lambda_min
+
+
+
+cat("The minimum eigen value = ",lambda_min , "\n")
+
+cat("The maximum eigen value =",lambda_max , "\n")
+
+cat("Ratio of maximum eigen value to the minimum eigen value = ",ratio_lambda )
+
+
+
+```
+
+
+
+
+The ratio of the maximum to minimum eigenvalue((-6.917981e+15)) is very large, indicating  large disparity in the variance explained by the dominant components. This suggests strong multicollinearity in the data, affecting the model's stability. In fact, feature selection techniques should be considered in order to handle this issue.
+
+
+
+
+
+# Question 11:  The comparative ROC curves plot for six given models
+
+```{r, warning=FALSE, message=FALSE, echo=FALSE}
+
+
+library(caret)  
+library(pROC)  
+
+
+# 3 KNN models: k = 1, k = 7, and  k = 9 
+
+knn1_model <- knn3(Y ~ ., data = prostate, k = 1)
+knn7_model <- knn3(Y ~ ., data = prostate, k = 7)
+knn9_model <- knn3(Y ~ ., data = prostate, k = 9)
+
+
+# 3 Decision Tree models with different complexity parameters cp 0, 0.05, and 0.1 respectively.
+
+tree_cp0   <- rpart(Y ~ ., data = prostate, control = rpart.control(cp = 0))
+tree_cp005 <- rpart(Y ~ ., data = prostate, control = rpart.control(cp = 0.05))
+tree_cp01  <- rpart(Y ~ ., data = prostate, control = rpart.control(cp = 0.1))
+
+
+# Computing the predicted probabilities for the positive class , 1 
+
+prob_knn1 <- predict(knn1_model, prostate, type = "prob")[, "1"]
+prob_knn7 <- predict(knn7_model, prostate, type = "prob")[, "1"]
+prob_knn9 <- predict(knn9_model, prostate, type = "prob")[, "1"]
+prob_tree0   <- predict(tree_cp0,   prostate, type = "prob")[, "1"]
+prob_tree05  <- predict(tree_cp005, prostate, type = "prob")[, "1"]
+prob_tree1   <- predict(tree_cp01,  prostate, type = "prob")[, "1"]
+
+
+# This is to compute for  ROC curves for all models
+
+roc_knn1 <- roc(prostate$Y, prob_knn1)
+roc_knn7 <- roc(prostate$Y, prob_knn7)
+roc_knn9 <- roc(prostate$Y, prob_knn9)
+roc_tree0  <- roc(prostate$Y, prob_tree0)
+roc_tree05 <- roc(prostate$Y, prob_tree05)
+roc_tree1  <- roc(prostate$Y, prob_tree1)
+
+
+# Plotting ROC curves
+
+plot(roc_knn1, col = "blue", main = " Comparative ROC curves for the models", lwd = 2)
+lines(roc_knn7, col = "red",  lwd = 2)
+lines(roc_knn9, col = "green", lwd = 2)
+lines(roc_tree0,  col = "purple", lwd = 2)
+lines(roc_tree05, col = "orange", lwd = 2)
+lines(roc_tree1,  col = "brown",  lwd = 2)
+
+# Adding legend to indicate every model's corresponding curve
+
+legend("bottomright",
+       legend = c(paste0("1NN (AUC = ", round(auc(roc_knn1), 3), ")"),
+                  paste0("7NN (AUC = ", round(auc(roc_knn7), 3), ")"),
+                  paste0("9NN (AUC = ", round(auc(roc_knn9), 3), ")"),
+                  paste0("Tree cp=0 (AUC = ",  round(auc(roc_tree0), 3), ")"),
+                  paste0("Tree cp=0.05 (AUC = ", round(auc(roc_tree05), 3), ")"),
+                  paste0("Tree cp=0.1 (AUC = ",  round(auc(roc_tree1), 3), ")")),
+       col = c("blue", "red", "green", "purple", "orange", "brown"), lwd = 2)
+
+```
+
+
+
+
+# Question 12: The Plot of all the three classification trees using the prp function for the package rpart.plot
+
+
+```{r, echo=FALSE}
+
+
+# 3 Decision Tree models with different complexity parameters cp 0, 0.05, and 0.1 respectively.
+
+tree_cp0   <- rpart(Y ~ ., data = prostate, control = rpart.control(cp = 0))
+tree_cp005 <- rpart(Y ~ ., data = prostate, control = rpart.control(cp = 0.05))
+tree_cp01  <- rpart(Y ~ ., data = prostate, control = rpart.control(cp = 0.1))
+
+
+# Displaying the trees
+
+prp(tree_cp0, main = "Tree (cp = 0)", type = 4, extra = 104, box.palette = "lightgreen")
+
+prp(tree_cp005, main = "Tree (cp = 0.05)", type = 4, extra = 104, box.palette = "lightgreen")
+
+prp(tree_cp01, main = "Tree (cp = 0.1)", type = 4, extra = 104, box.palette = "lightgreen")
+
+```
+
+### Interpretation
+
+Tree with cp = 0:
+
+This tree has no pruning as the complexity parameter cp =0, and it is overfitted. It perfectly classifies the training data ( with 100 $\%$ accuracy) but may struggle with the new data because it has memorized even the noise in the data. The tree uses X201290_at as the first split, with values $$≥ 1.1$$ leading to a pure node (100% accuracy for this group), while values $$< 1.1$$ are further split based on X209048.
+
+
+
+Tree with cp = 0.05:
+
+This tree introduces a small amount of pruning, which makes the size of the tree reduced and  prevents overfitting. It still performs well, with $$67\%$$ accuracy in the second node, but the tree is less complex, improving generalization on the unseen data. Like the previous tree, X201290_at is the key predictor for splitting the data, and X209048 is used in the second split for the < 1.1 group.
+
+Tree with cp = 0.1:
+
+The tree is even simpler and less likely to overfit. However, the model may lose some fine details but will generalize better. And the splitting variables and structure are similar to the cp = 0.05 tree, but with even fewer nodes and greater generalization.
+
+
+
+
+
+
+
+# Question 13: Commenting on what the ROC curves reveal for the data.
+
+
+
+The 1NN model seems to perform the best with the AUC value of 1. This indicates perfect classification, however, this can be prone to overfitting, especially in high-dimensional data because it memorizes the training data and might not generalize well to unseen data. Similarly, the decision tree with complexity parameter cp=0 gives the highest AUC value of 0.896. It may also suffer from overfitting, as it perfectly fits the training data without pruning. In facts, it tolerates  all errors. The 7NN and 9NN models have moderate performance, with AUC values of 0.778 and 0.786, respectively, but they are  less likely to overfit. 
+
+
+The decision tree models with cp=0.05 and cp=0.1 provide strong performance (AUCs of 0.855), with a better balance between fitting the data and avoiding overfitting.
+In summary, while the 1NN and tree with cp=0 offer high performance, they risk overfitting the training data. In conclusion, the decision tree models with small cp values and the 7NN/9NN models achieve a better balance, showing good performance without overfitting.
+
+
+
+
+
+
+
+
+# Question 14: Comparing the test errors for the above learning machines using 100 replicated stochastic holdout Splits (7/10 Training, 3/10 Test)
+
+
+
+
+
+```{r, echo=FALSE}
+
+# Set number of splits
+
+set.seed(19671210)
+S <- 100
+n <- nrow(prostate)
+
+
+# This is to create the error matrix
+
+error_mat <- matrix(NA, nrow = S, ncol = 6)
+colnames(error_mat) <- c("1NN", "7NN", "9NN", "Tree0", "Tree0.05", "Tree0.1")
+
+# Creating a function to compute the  test errors 
+
+calc_error <- function(model, train_data, test_data) {
+  pred <- predict(model, test_data, type = "class")
+  mean(pred != test_data$Y)
+}
+
+# Running S repetitions
+
+for (s in 1:S) {
+  train_idx <- sample(seq_len(n), size = floor(0.7 * n))
+  train_data <- prostate[train_idx, ]
+  test_data  <- prostate[-train_idx, ]
+  
+  # Training  and storing errors for the models
+  
+  error_mat[s, 1] <- calc_error(knn3(Y ~ ., data = train_data, k = 1), train_data, test_data)
+  error_mat[s, 2] <- calc_error(knn3(Y ~ ., data = train_data, k = 7), train_data, test_data)
+  error_mat[s, 3] <- calc_error(knn3(Y ~ ., data = train_data, k = 9), train_data, test_data)
+  error_mat[s, 4] <- calc_error(rpart(Y ~ ., data = train_data, control = rpart.control(cp = 0)), train_data, test_data)
+  error_mat[s, 5] <- calc_error(rpart(Y ~ ., data = train_data, control = rpart.control(cp = 0.05)), train_data, test_data)
+  error_mat[s, 6] <- calc_error(rpart(Y ~ ., data = train_data, control = rpart.control(cp = 0.1)), train_data, test_data)
+}
+
+
+error_dataframe <- as.data.frame(error_mat)
+colnames(error_dataframe) <- c("1NN", "7NN", "9NN", "Tree0", "Tree0.05", "Tree0.1")
+
+error_dataframe_reshaped<- stack(error_dataframe)
+names(error_dataframe_reshaped) <- c("Test_Error", "Model")
+
+
+
+# Displaying the average error for each model
+
+average_error <- colMeans(error_dataframe)
+error_table <- data.frame(Model = names(average_error), Avg_Test_Error = average_error)
+print(error_table)
+
+
+# Displaying the boxplots of test errors
+
+boxplot(as.data.frame(error_mat), main = "Test Errors Across Models (100 splits)",
+        xlab = "Model", ylab = "Test Error", las = 2)
+
+
+# Performing one-way ANOVA for test errors comparisons
+
+anova_test <- aov(Test_Error ~ Model, data = error_dataframe_reshaped)
+
+print(summary(anova_test))
+
+
+```
+
+
+
+### Interpretation:
+
+The 1NN model has the highest average test error(0.385) among the nearest neighbor models, but it still performs well compared to the decision trees. The 7NN model has a slightly lower test error(0.377) than 1NN, indicating better performance. It appears to generalize slightly better than 1NN, implying that using more neighbors can improve the accuracy slightly.Also, 9NN model with a test error of 0.379, performs slightly worse than 7NN, but the difference is minimal.
+
+The (cp = 0) decision tree model (with no pruning) has a test error of 0.426, which is the highest among all models. This suggests overfitting to the training data, as it fits the data too closely and struggles to generalize to new data. About the (cp = 0.05) tree, this model has a test error of 0.421, showing a slight improvement over the unpruned one. However, it still underperforms compared to the  three given nearest neighbor models above. Finally, the  (cp = 0.1) tree model shows relatively similar performance to the model with cp = 0.05, with a test error of 0.419. It is still worse than the nearest neighbor models but indicates a small improvement in generalization compared to the unpruned tree.
+
+
+
+The ANOVA test shows a significant difference in test errors across the models, with the F value of 6.739 and a p-value of $$4.02 × 10⁻⁶$$, indicating that the models' performances are significantly different from one another basing on the test errors, while the small p-value allows us to reject the null hypothesis, confirming that the choice of model does affect the test error.
+
+
+
+
+
+
+
+
+# Question 15: Commenting extensively on the most gemeral observation and lesson gleaned from this exploration
+
+
+
+Below are the key observations and lessons gained throughout the exploration of prostate cancer data set (DNA Micro-arrays), particularly regarding  data characteristics, model performance, and the importance of managing complexity in machine learning tasks for making effective  generalizations.
+
+High dimensionality : The data set has 500 predictors and 79 samples. This created challenges in model learning, leading to high degree of overfitting, and the efficient models with pruning and adjusted number of neighbors were needed to handle such high-dimensionality of the data. 
+
+Imbalance in the response variable Y: While the response variable was slightly imbalanced, with 42 cancerous and 37 non-cancerous samples, it was an advantage for the training as it reduced bias towards the majority class. However, monitoring was still necessary to prevent classifier bias.
+
+
+Determination of effective predictors: The Kruskal-Wallis test identified the most significant predictors in distinguishing between cancerous and non-cancerous samples , and the high-value predictors, such as X217844_at, were crucial for model construction.
+
+
+Model complexity and overfitting: While 1NN and (cp = 0) decision tree  models were prone to overfitting,  Pruned decision trees (with cp = 0.05 and cp = 0.1) and more number of neighbors (for knn models) achieved a better balance, reducing overfitting and improving generalization.
+
+Multicollinearity: High correlations between predictors indicated multicollinearity, which could negatively affect model performance. Using feature selection techniques helped us to address this issue.
+
+Model Selection and Performance: The ANOVA test showed significant differences in model performance. Pruned trees and 7NN/9NN models offered a better balance between fitting and generalization.
+
+
+In conclusion, managing model complexity, selecting relevant features, and avoiding overfitting are very important for the  effective performance of models in high-dimensional data sets.
+
+
+
+
+
+
+
+
+
+
+# Exercise 2: Nearest Neighbors as a Kernel Method
+
+
+## 1. Showing that \( \hat{f}_{kNN}(x) \) computes the predicted label of x
+
+Given \( \hat{f}_{kNN}(x) \) :
+
+\[
+\hat{f}_{kNN}(x) = \text{sign} \left( \sum_{i=1}^n y_i \alpha_i K(x, x_i) \right)
+\]
+
+
+The sign function returns \( +1 \) if the weighted sum of the labels is positive, and \( -1 \) if the sum is negative. Also, the weight \( K(x, x_i) = e^{-\gamma d(x, x_i)} \) ensures that closer neighbors get higher weights. While \( \alpha_i = 1(x_i \in V_k(x)) \) ensures that only the \( k \)-nearest neighbors, the ones within the neighborhood \( V_k(x) \),  contribute to the sum.
+
+Thus, \( \hat{f}_{kNN}(x) \) computes the predicted label of \( x \) by taking a weighted vote from the labels of the \( k \)-nearest neighbors and with the weights determined by their distances to \( x \). Hence, the sign of the weighted sum determines the predicted label.
+
+
+
+## Showing that \( \pi_d(x) \) is an estimate of the probability that \( Y = 1 \) given \( x \)
+
+We know that:
+
+\[
+\pi_d(x) = \sum_{i=1}^n 1(y_i = 1) \alpha_i K(x, x_i)
+\]
+
+This expression represents the weighted sum of the indicator functions for \( y_i = 1 \), where \( K(x, x_i) \) is the weight assigned to each neighbor. The total sum is then normalized by the total weight, ensuring that it is a valid probability estimate.
+
+In fact, we can observe that the weight function \( K(x, x_i) \) depends on the distance between \( x \) and \( x_i \). The closer \( x_i \) is to \( x \), the higher the weight \( K(x, x_i) \) will be. That is, the most influential neighbors are those that are close to \( x \).
+
+Therefore, \( \pi_d(x) \) represents the weighted proportion of neighbors where \( y_i = 1 \), which can be interpreted as the estimated probability \( P(Y = 1 \mid x) \).
+
+## 3. The relationship between \( \hat{f}_{kNN}(x) \) and \( g_{kNN}(x) \)
+
+We need to demonstrate the relationship between \( \hat{f}_{kNN}(x) \) and \( g_{kNN}(x) \), where:
+
+\[
+g_{kNN}(x) = 2 \cdot \mathbf{1} \left( \pi_d(x) > \frac{1}{2} \right) - 1
+\]
+
+Firstly, we can observe that \( \hat{f}_{kNN}(x) \) is the sign of the weighted sum of the labels:
+
+\[
+\hat{f}_{kNN}(x) = \text{sign} \left( \sum_{i=1}^n y_i \alpha_i K(x, x_i) \right)
+\]
+
+Then, consider \( g_{kNN}(x) \):
+
+\[
+g_{kNN}(x) = 2 \cdot \mathbf{1} \left( \pi_d(x) > \frac{1}{2} \right) - 1
+\]
+
+This expression means that if \( \pi_d(x) > \frac{1}{2} \), then \( g_{kNN}(x) = +1 \), otherwise, \( g_{kNN}(x) = -1 \).
+
+Since \( \pi_d(x) \) is the weighted sum of the indicator functions for \( y_i = 1 \), it can be viewed as the proportion of positive labels in the neighborhood of \( x \). If this proportion is greater than 0.5, the majority of neighbors are labeled \( +1 \), and the decision rule will predict \( +1 \). Otherwise, the prediction will be \( -1 \).
+
+That is , \( g_{kNN}(x) \) essentially applies a threshold of 0.5 to \( \pi_d(x) \), converting the probability estimate into a binary decision. This decision rule is equivalent to the sign of the weighted sum of the labels in \( \hat{f}_{kNN}(x) \).
+
+## 4. Showing that \( H := \left\{ f \mid \forall x \in X, f(x) = \mathbf{1} (\pi_d(x) > \frac{1}{2}) \right\} \)
+
+We are tasked with proving that the hypothesis space \( H \) contains functions that map input \( x \) to \( Y \) based on the probability threshold:
+
+\[
+H := \left\{ f \mid \forall x \in X, f(x) = \mathbf{1} \left( \pi_d(x) > \frac{1}{2} \right) \right\}
+\]
+
+This is a definition of a hypothesis space, where each function \( f \) in \( H \) is defined as follows:
+
+- For each \( x \in X \), \( f(x) = 1 \) if \( \pi_d(x) > \frac{1}{2} \).
+- Otherwise, \( f(x) = -1 \).
+
+This definition matches the decision rule used in the kNN method, where the predicted label is determined by comparing the probability estimate \( \pi_d(x) \) to a threshold of 0.5.
+
+Therefore, the hypothesis space \( H \) contains functions that make predictions based on the probability threshold \( \pi_d(x) > \frac{1}{2} \), which is exactly the decision rule in the kNN method.
+
+## 5. Prooving a similar hypothesis space in logistic regression
+
+In logistic regression, we also deal with a probability estimate \( \pi(x) \), where:
+
+\[
+\pi(x) = \frac{1}{1 + e^{-\beta^T x}}
+\]
+
+This represents the probability that \( Y = 1 \) given the input \( x \). The decision rule is similar to the one in kNN:
+
+\[
+\hat{y}(x) = \mathbf{1} \left( \pi(x) > \frac{1}{2} \right)
+\]
+
+In both kNN and logistic regression, the predicted label is determined by comparing the estimated probability to a threshold of 0.5. This shows that the hypothesis space in logistic regression is very similar to the one in kNN, where the decision is based on the estimated probability.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Bonus Exercise: Understanding of training vs test
+
+Given the dataset \( D = \{Z_1, Z_2, \dots, Z_n\} \), where each \( Z_i = (X_i, Y_i) \) belongs to the space \( X \times Y \). We are tasked with splitting the dataset into a training set \( D_{TR} \) and a test set \( D_{TE} \) such that \( D = D_{TR} \cup D_{TE} \), with \( n = |D_{TR}| + |D_{TE}| \).
+
+We need to compare the training risk \( R_{TR}(f) \) and the test risk \( R_{TE}(f) \) for a given model \( f \).
+
+Training and Test Risk Formulas:
+
+The training risk \( R_{TR}(f) \) is defined as:
+
+\[
+R_{TR}(f) = \frac{1}{|D_{TR}|} \sum_{i=1}^{n} \ell(Y_i, f(X_i)) 1(Z_i \in D_{TR})
+\]
+
+And the test risk \( R_{TE}(f) \) is similarly defined as:
+
+\[
+R_{TE}(f) = \frac{1}{|D_{TE}|} \sum_{i=1}^{n} \ell(Y_j, f(X_j)) 1(Z_j \in D_{TE})
+\]
+
+Here, \( \ell(\cdot, \cdot) \) is a loss function measuring the discrepancy between the true label \( Y \) and the predicted label \( f(X) \).
+
+We define \( \hat{f} = \arg\min_{f \in H} R_{TR}(f) \), i.e., the optimal model \( \hat{f} \) minimizes the training risk.
+
+We need to show that:
+
+\[
+E(R_{TR}(\hat{f})) \leq E(R_{TE}(\hat{f}))
+\]
+
+This inequality essentially states that the expected training error of the optimal model is less than or equal to the expected test error.
+
+Let's define \( A \), \( B \), \( C \), and \( D \)
+
+We define the following terms to represent the risk in the training and test sets:
+
+\[
+A = \frac{1}{m} \sum_{i=1}^{n} \ell(Y_i, \hat{f}(X_i)) 1(Z_i \in D_{TR})
+\]
+\[
+B = \frac{1}{m} \sum_{i=1}^{n} \ell(Y_j, \hat{f}(X_j)) 1(Z_j \in D_{TE})
+\]
+\[
+C = \frac{1}{s} \sum_{i=1}^{n} \ell(Y_j, \hat{f}(X_j)) 1(Z_j \in D_{TE})
+\]
+\[
+D = \frac{1}{m} \sum_{j=1}^{n} \ell(Y_j, \tilde{f}(X_j)) 1(Z_j \in D_{TE})
+\]
+
+where \( \tilde{f} = \arg\min_{f \in H} R_{TE}(f) \).
+
+Here, \( A \) and \( B \) represent the training and test risks of the model \( \hat{f} \), while \( C \) and \( D \) represent the test risks of the model \( \tilde{f} \) on the test set.
+
+## 1. Showing that \( E(B) = E(C) \)
+
+To show that \( E(B) = E(C) \), we observe that both \( B \) and \( C \) involve summing over the same test set \( D_{TE} \), and since the expectation operator \( E \) is linear, it follows that:
+
+\[
+E(B) = E(C)
+\]
+
+That is:
+
+\[
+E\left( \frac{1}{m} \sum_{i=1}^{n} \ell(Y_j, \hat{f}(X_j)) 1(Z_j \in D_{TE}) \right) = E\left( \frac{1}{s} \sum_{i=1}^{n} \ell(Y_j, \hat{f}(X_j)) 1(Z_j \in D_{TE}) \right)
+\]
+
+Therefore, the expected test error of the model \( \hat{f} \) is equal to the expected test error of the model \( \tilde{f} \).
+
+## 2. Showing that \( E(A) = E(D) \)
+
+To show that\( E(A) = E(D) \), we recognize that \( A \) and \( D \) represent the training risk of \( \hat{f} \) and the test risk of \( \tilde{f} \), respectively. Since \( \hat{f} \) minimizes the training risk, we have:
+
+\[
+E(A) = E(D)
+\]
+
+
+\[
+E\left( \frac{1}{m} \sum_{i=1}^{n} \ell(Y_i, \hat{f}(X_i)) 1(Z_i \in D_{TR}) \right) = E\left( \frac{1}{m} \sum_{j=1}^{n} \ell(Y_j, \tilde{f}(X_j)) 1(Z_j \in D_{TE}) \right)
+\]
+
+Since both represent errors in the same underlying distribution, their expectations are equal.
+
+## 3. Showing that \( D \leq B \)
+
+Since \( \hat{f} \) is trained on the training set \( D_{TR} \), and \( \tilde{f} \) is optimized on the test set \( D_{TE} \), it is known that the test error of the model trained on \( D_{TR} \) will be greater than or equal to the test error of the model trained on \( D_{TE} \).
+
+\[
+D \leq B
+\]
+
+\[
+\frac{1}{m} \sum_{j=1}^{n} \ell(Y_j, \tilde{f}(X_j)) 1(Z_j \in D_{TE}) \leq \frac{1}{m} \sum_{i=1}^{n} \ell(Y_j, \hat{f}(X_j)) 1(Z_j \in D_{TE})
+\]
+
+This inequality shows that the test error of the model \( \tilde{f} \) is less than or equal to the test error of the model \( \hat{f} \).
+
+## 4: Deducing that \( E(A) \leq E(C) \)
+
+From the previous steps, we know that:
+
+\[
+E(B) = E(C) \quad \text{and} \quad E(A) = E(D)
+\]
+
+Since \( D \leq B \), we can conclude:
+
+\[
+E(A) \leq E(C)
+\]
+
+Thus, the expected training error of the optimal model \( \hat{f} \) is less than or equal to the expected test error of the model \( \tilde{f} \).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
